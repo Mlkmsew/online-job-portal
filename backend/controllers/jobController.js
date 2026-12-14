@@ -284,9 +284,8 @@ exports.createJob = asyncHandler(async (req, res, next) => {
 
   req.body.postedBy = req.user.id;
   req.body.isApproved = false;
-  // If payment was verified, set status to payment_pending (awaiting admin approval)
-  // If no fee, status remains pending
-  req.body.status = paymentVerified ? 'payment_pending' : 'pending';
+  // New job postings always await admin approval. Payment status is tracked separately.
+  req.body.status = 'pending';
   
   // Store payment info on job if verified
   if (paymentVerified && paymentTransaction) {
@@ -377,6 +376,24 @@ exports.updateJob = asyncHandler(async (req, res, next) => {
   // Check ownership
   if (job.postedBy.toString() !== req.user.id && req.user.role !== 'admin') {
     return next(new AppError('Not authorized.', 403));
+  }
+
+  // Protect admin-only fields from employer edits
+  if (req.user.role !== 'admin') {
+    const adminOnlyFields = [
+      'status',
+      'isApproved',
+      'publishedAt',
+      'paymentReference',
+      'paymentMethod',
+      'paymentVerifiedAt',
+      'adminNote',
+    ];
+    adminOnlyFields.forEach((field) => {
+      if (field in req.body) {
+        delete req.body[field];
+      }
+    });
   }
 
   if (req.body.benefits !== undefined) {

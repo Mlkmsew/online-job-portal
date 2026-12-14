@@ -313,7 +313,7 @@ const adminSlice = createSlice({
         const idx = state.jobs.findIndex((j) => j._id === action.payload.jobId);
         if (idx !== -1) {
           state.jobs[idx].isApproved = false;
-          state.jobs[idx].status = 'pending';
+          state.jobs[idx].status = 'rejected';
         }
       })
       .addCase(updateAdminJobStatus.fulfilled, (state, action) => {

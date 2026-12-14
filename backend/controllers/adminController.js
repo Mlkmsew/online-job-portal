@@ -666,58 +666,12 @@ exports.approveJob = asyncHandler(async (req, res, next) => {
 
   const wasAlreadyApproved = job.isApproved;
 
-  // Check job posting fee setting
-  const SystemSettings = require('../models/SystemSettings');
-  const settings = await SystemSettings.getSettings();
-  const feeEnabled = settings.jobPostingFee?.enabled === true;
-
-  // Mark as approved
-  job.isApproved = true;
-
-  // Check if payment is already verified on the job
-  const paymentAlreadyVerified = job.paymentVerifiedAt && job.paymentReference;
-
-  if (feeEnabled && !wasAlreadyApproved && !paymentAlreadyVerified) {
-    // Fee is enabled, this is a new approval, and payment is NOT yet verified
-    // Require payment after admin approval (legacy flow)
-    job.status = 'payment_pending';
-    job.adminNote = req.body?.adminNote || 'Approved by admin. Payment required before publishing.';
-    
-    await job.save({ validateBeforeSave: false });
-
-    // Notify employer that payment is required
-    if (job.postedBy) {
-      try {
-        await createNotification({
-          recipient: job.postedBy,
-          type: 'job_payment_required',
-          title: 'Job Approved - Payment Required',
-          message: `Your job posting "${job.title}" has been approved but requires payment of ${settings.jobPostingFee?.amount || 0} ${settings.jobPostingFee?.currency || 'ETB'} before it can be published.`,
-          link: '/employer/jobs',
-          data: { jobId: job._id },
-          sender: req.user.id,
-        });
-      } catch (notifErr) {
-        console.error('Job payment required notification error:', notifErr.message);
-      }
-    }
-
-    res.status(200).json({ 
-      success: true, 
-      message: 'Job approved. Payment required before publishing.',
-      paymentRequired: true,
-      job: job
-    });
-    return;
-  }
-
-  // Mark as approved & published (no fee required, already approved, OR payment already verified)
   job.isApproved = true;
   job.status = 'published';
   if (!wasAlreadyApproved) {
     job.publishedAt = new Date();
   }
-  job.adminNote = req.body?.adminNote || (paymentAlreadyVerified ? 'Approved by admin. Payment already verified.' : 'Approved by admin.');
+  job.adminNote = req.body?.adminNote || 'Approved by admin.';
   await job.save({ validateBeforeSave: false });
 
   // Fan-out new_job notifications — only on first approval.
@@ -785,7 +739,7 @@ exports.rejectJob = asyncHandler(async (req, res, next) => {
   const job = await Job.findById(req.params.id);
   if (!job) return next(new AppError('Job not found.', 404));
   job.isApproved = false;
-  job.status = 'pending';
+  job.status = 'rejected';
   job.publishedAt = undefined;
   job.adminNote = req.body?.adminNote || 'Rejected by admin.';
   await job.save({ validateBeforeSave: false });
@@ -794,10 +748,10 @@ exports.rejectJob = asyncHandler(async (req, res, next) => {
     try {
       await createNotification({
         recipient: job.postedBy,
-        type: 'job_rejected',
-        title: 'Job posting rejected',
-        message: `Your job posting "${job.title}" was not approved.`,
-        link: '/employer/jobs',
+          type: 'job_rejected',
+          title: 'Job posting rejected',
+          message: `Your job posting "${job.title}" was not approved.${job.adminNote && job.adminNote !== 'Rejected by admin.' ? ` Reason: ${job.adminNote}` : ''}`,
+          link: '/employer/jobs',
         data: { jobId: job._id },
         sender: req.user.id,
       });

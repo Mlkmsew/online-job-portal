@@ -97,7 +97,7 @@ const jobSchema = new mongoose.Schema(
     // Status
     status: {
       type: String,
-      enum: ['pending', 'published', 'active', 'draft', 'closed', 'expired', 'paused', 'payment_pending'],
+      enum: ['pending', 'published', 'active', 'draft', 'closed', 'expired', 'paused', 'payment_pending', 'rejected'],
       default: 'pending',
     },
     publishedAt: { type: Date },

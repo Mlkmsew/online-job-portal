@@ -217,10 +217,24 @@ const StatusBadge = ({ status, isApproved }) => {
       </span>
     );
   }
+  if (status === 'payment_pending') {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-200">
+        <FiClock className="h-3.5 w-3.5" /> {t('admin.status.pending') || 'Pending'}
+      </span>
+    );
+  }
   if (status === 'pending') {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-200">
         <FiClock className="h-3.5 w-3.5" /> {t('admin.status.pending') || 'Pending'}
+      </span>
+    );
+  }
+  if (status === 'rejected') {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 ring-1 ring-red-200">
+        <FiXCircle className="h-3.5 w-3.5" /> {t('admin.status.rejected') || 'Rejected'}
       </span>
     );
   }
@@ -232,9 +246,10 @@ const StatusBadge = ({ status, isApproved }) => {
       </span>
     );
   }
+  // Neutral badge for unknown statuses; never default to Rejected
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 ring-1 ring-red-200">
-      <FiXCircle className="h-3.5 w-3.5" /> {t('admin.status.rejected') || 'Rejected'}
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600 ring-1 ring-gray-200">
+      <FiAlertCircle className="h-3.5 w-3.5" /> {status ? status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ') : 'Unknown'}
     </span>
   );
 };
@@ -395,8 +410,8 @@ const JobCard = ({ job, onApprove, onReject, onDeactivate, onDelete, actionLoadi
   const location = [job.location?.city, job.location?.region].filter(Boolean).join(', ') || '—';
   const deadline = job.applicationDeadline ? format(new Date(job.applicationDeadline), 'dd MMM yyyy') : '—';
   const postedAt = job.createdAt ? format(new Date(job.createdAt), 'dd MMM yyyy') : '—';
-  const isPending = job.status === 'pending' && !job.isApproved;
-  const isPublished = job.status === 'published' || job.isApproved;
+  const isPending = !job.isApproved && (job.status === 'pending' || job.status === 'payment_pending');
+  const isPublished = job.isApproved || job.status === 'published' || job.status === 'active';
   const isActive = job.status === 'active' || job.status === 'published';
 
   return (
@@ -614,18 +629,22 @@ const AdminManageJobs = () => {
     return Array.from(set);
   }, [jobs]);
 
+  const isPendingJob = (j) => !j.isApproved && (j.status === 'pending' || j.status === 'payment_pending');
+  const isPublishedJob = (j) => j.isApproved || j.status === 'published' || j.status === 'active';
+  const isRejectedJob = (j) => j.status === 'rejected';
+
   const counts = useMemo(() => ({
     All: jobs.length,
-    Pending: jobs.filter((j) => j.status === 'pending' && !j.isApproved).length,
-    Published: jobs.filter((j) => j.status === 'published' || j.isApproved).length,
-    Rejected: jobs.filter((j) => !j.isApproved && j.status !== 'pending').length,
+    Pending: jobs.filter(isPendingJob).length,
+    Published: jobs.filter(isPublishedJob).length,
+    Rejected: jobs.filter(isRejectedJob).length,
   }), [jobs]);
 
   const filtered = useMemo(() => {
     let list = [...jobs];
-    if (tab === 'Pending') list = list.filter((j) => j.status === 'pending' && !j.isApproved);
-    if (tab === 'Published') list = list.filter((j) => j.status === 'published' || j.isApproved);
-    if (tab === 'Rejected') list = list.filter((j) => !j.isApproved && j.status !== 'pending');
+    if (tab === 'Pending') list = list.filter(isPendingJob);
+    if (tab === 'Published') list = list.filter(isPublishedJob);
+    if (tab === 'Rejected') list = list.filter(isRejectedJob);
 
     if (search.trim()) {
       const q = search.toLowerCase();
